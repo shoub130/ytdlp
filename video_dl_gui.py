@@ -904,9 +904,22 @@ def cli_update() -> int:
     return 0 if ok else 1
 
 
+def _force_utf8_output() -> None:
+    """Windows 的預設輸出編碼（cp950 / cp1252）印不出部分中文，輸出被導向
+    管線時會讓整支程式 crash。指令列模式先把 stdout / stderr 轉成 UTF-8。
+    打包成 --windowed 時 stdout 可能是 None，所以整段都要容錯。"""
+    for s in (sys.stdout, sys.stderr):
+        try:
+            s.reconfigure(encoding="utf-8", errors="replace")
+        except Exception:
+            pass
+
+
 if __name__ == "__main__":
     if "--check" in sys.argv:
+        _force_utf8_output()
         sys.exit(self_check())
     if "--update" in sys.argv:
+        _force_utf8_output()
         sys.exit(cli_update())
     launch_gui()
