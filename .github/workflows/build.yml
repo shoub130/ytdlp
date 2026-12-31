@@ -1,37 +1,15 @@
 name: Build VideoDL
 
-# 讓 GitHub 的 Windows 機器幫你把 VideoDL.exe 建好。
-# 你自己的電腦不需要裝 Python 或 PyInstaller。
-#
-# 使用方式:
-#   1. 到 Actions 分頁
-#   2. 左邊選 "Build VideoDL"，右邊按 "Run workflow"
-#   3. 等 3~5 分鐘跑完，點進該次執行，捲到最下面的 Artifacts
-#   4. 下載 VideoDL-windows，解壓縮就是 VideoDL.exe
+# 精簡版：只建 Windows，直接呼叫 PyInstaller，不經過 build.py。
+# 步驟越少，失敗時越容易看出是哪裡出問題。
 
 on:
   workflow_dispatch:
-  push:
-    tags:
-      - "v*"
 
 jobs:
-  build:
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: windows-latest
-            artifact: VideoDL-windows
-            binary: dist/VideoDL.exe
-          - os: macos-latest
-            artifact: VideoDL-macos
-            binary: dist/VideoDL
+  windows:
+    runs-on: windows-latest
 
-    runs-on: ${{ matrix.os }}
-
-    # Windows 的預設輸出編碼是 cp1252，印中文會讓 Python 直接 crash。
-    # 強制走 UTF-8，三個平台行為才會一致。
     env:
       PYTHONUTF8: "1"
       PYTHONIOENCODING: "utf-8"
@@ -39,26 +17,28 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: 設定 Python
-        uses: actions/setup-python@v5
+      - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
 
-      - name: 安裝 PyInstaller
+      - name: Show environment
+        run: |
+          python --version
+          python -c "import sys; print(sys.executable)"
+          python -c "import tkinter; print('tkinter OK', tkinter.TkVersion)"
+
+      - name: Install PyInstaller
         run: python -m pip install --upgrade pip pyinstaller
 
-      - name: 打包
-        run: python build.py
+      - name: Build exe
+        run: pyinstaller --onefile --windowed --name VideoDL --clean --noconfirm video_dl_gui.py
 
-      - name: 驗證原始碼可正常載入
-        run: python video_dl_gui.py --check
+      - name: List output
+        run: dir dist
 
-      - name: 列出產出內容
-        run: python -c "import pathlib; [print(f'{p.name}  {p.stat().st_size/1048576:.1f} MB') for p in pathlib.Path('dist').iterdir()]"
-
-      - name: 上傳產物
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.artifact }}
-          path: ${{ matrix.binary }}
+          name: VideoDL-windows
+          path: dist/VideoDL.exe
           if-no-files-found: error
