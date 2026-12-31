@@ -30,6 +30,12 @@ jobs:
 
     runs-on: ${{ matrix.os }}
 
+    # Windows 的預設輸出編碼是 cp1252，印中文會讓 Python 直接 crash。
+    # 強制走 UTF-8，三個平台行為才會一致。
+    env:
+      PYTHONUTF8: "1"
+      PYTHONIOENCODING: "utf-8"
+
     steps:
       - uses: actions/checkout@v4
 
@@ -44,10 +50,11 @@ jobs:
       - name: 打包
         run: python build.py
 
-      - name: 驗證產出的執行檔
-        run: |
-          python video_dl_gui.py --check
-        shell: bash
+      - name: 驗證原始碼可正常載入
+        run: python video_dl_gui.py --check
+
+      - name: 列出產出內容
+        run: python -c "import pathlib; [print(f'{p.name}  {p.stat().st_size/1048576:.1f} MB') for p in pathlib.Path('dist').iterdir()]"
 
       - name: 上傳產物
         uses: actions/upload-artifact@v4
