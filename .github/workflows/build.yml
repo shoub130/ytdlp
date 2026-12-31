@@ -1,0 +1,57 @@
+name: Build VideoDL
+
+# 讓 GitHub 的 Windows 機器幫你把 VideoDL.exe 建好。
+# 你自己的電腦不需要裝 Python 或 PyInstaller。
+#
+# 使用方式:
+#   1. 到 Actions 分頁
+#   2. 左邊選 "Build VideoDL"，右邊按 "Run workflow"
+#   3. 等 3~5 分鐘跑完，點進該次執行，捲到最下面的 Artifacts
+#   4. 下載 VideoDL-windows，解壓縮就是 VideoDL.exe
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: VideoDL-windows
+            binary: dist/VideoDL.exe
+          - os: macos-latest
+            artifact: VideoDL-macos
+            binary: dist/VideoDL
+
+    runs-on: ${{ matrix.os }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 設定 Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: 安裝 PyInstaller
+        run: python -m pip install --upgrade pip pyinstaller
+
+      - name: 打包
+        run: python build.py
+
+      - name: 驗證產出的執行檔
+        run: |
+          python video_dl_gui.py --check
+        shell: bash
+
+      - name: 上傳產物
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.binary }}
+          if-no-files-found: error
