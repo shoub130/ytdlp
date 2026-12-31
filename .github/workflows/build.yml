@@ -1,14 +1,29 @@
 name: Build VideoDL
 
-# 精簡版：只建 Windows，直接呼叫 PyInstaller，不經過 build.py。
-# 步驟越少，失敗時越容易看出是哪裡出問題。
+# 建好 VideoDL.exe 並發布到 Releases。
+#
+# 使用方式:
+#   Actions 分頁 → 左邊點 "Build VideoDL" → 右邊 "Run workflow"
+#   → 填版本號（例如 v1.2）→ 按綠色 Run workflow
+#
+# 跑完後固定下載網址（repo 設為 Public 時不需登入）:
+#   https://github.com/<你的帳號>/<repo名>/releases/latest
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: "版本號，例如 v1.2（重複使用同一個版本號會覆蓋掉舊檔）"
+        required: true
+        default: "v1.2"
 
 jobs:
   windows:
     runs-on: windows-latest
+
+    # 建立 Release 需要寫入權限
+    permissions:
+      contents: write
 
     env:
       PYTHONUTF8: "1"
@@ -24,7 +39,6 @@ jobs:
       - name: Show environment
         run: |
           python --version
-          python -c "import sys; print(sys.executable)"
           python -c "import tkinter; print('tkinter OK', tkinter.TkVersion)"
 
       - name: Install PyInstaller
@@ -36,9 +50,50 @@ jobs:
       - name: List output
         run: dir dist
 
-      - name: Upload
+      # 保留 artifact 當備援（90 天後過期）
+      - name: Upload artifact
         uses: actions/upload-artifact@v4
         with:
           name: VideoDL-windows
           path: dist/VideoDL.exe
           if-no-files-found: error
+
+      - name: Publish to Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ github.event.inputs.version }}
+        run: |
+          set -e
+
+          cat > notes.md <<'NOTES'
+          ## VideoDL — 影片下載 / 轉 MP4
+
+          下方 Assets 的 **VideoDL.exe** 就是程式本體，下載後雙擊即可，不需要安裝 Python。
+
+          ### 第一次使用
+          1. 把 `VideoDL.exe` 放在一個固定資料夾，例如 `C:\VideoDL\`
+             （不要放「下載」資料夾或 OneDrive 同步資料夾）
+          2. 雙擊開啟。Windows 跳出藍色警告時，點「其他資訊」→「仍要執行」
+          3. 第一次按「開始下載」會自動取得 yt-dlp 與 ffmpeg（約 170MB，只需一次）
+
+          ### 用法
+          貼上網址 → 選格式（預設 MP4）→ 按「開始下載」
+
+          ### 下載影片失敗 / 出現 403
+          按介面上的「更新 yt-dlp」。程式偵測到 403 時也會自動更新並重試一次。
+          NOTES
+
+          # Release 不存在就建立，已存在就沿用
+          if ! gh release view "$VERSION" >/dev/null 2>&1; then
+            gh release create "$VERSION" \
+              --title "VideoDL $VERSION" \
+              --notes-file notes.md \
+              --latest
+          fi
+
+          # --clobber: 重跑同一個版本號時覆蓋掉舊檔
+          gh release upload "$VERSION" dist/VideoDL.exe --clobber
+
+          echo "下載網址:"
+          echo "  https://github.com/${GITHUB_REPOSITORY}/releases/latest"
